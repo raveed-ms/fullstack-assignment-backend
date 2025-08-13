@@ -1,0 +1,178 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment variables
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+.env.*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+.pnpm-debug.log*
+
+# Runtime data
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# nyc test coverage
+.nyc_output/
+
+# Dependency directories
+jspm_packages/
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Optional stylelint cache
+.stylelintcache
+
+# Microbundle cache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# dotenv environment variable files
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# parcel-bundler cache (https://parceljs.org/)
+.cache
+.parcel-cache
+
+# Next.js build output
+.next
+
+# Nuxt.js build / generate output
+.nuxt
+dist
+
+# Gatsby files
+.cache/
+public
+
+# Storybook build outputs
+.out
+.storybook-out
+
+# Temporary folders
+tmp/
+temp/
+
+# Editor directories and files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Test files (if you want to ignore them)
+test-*.js
+*.test.js
+*.spec.js
+
+# Documentation build outputs
+docs/build/
+docs/.doctrees/
+
+# TypeScript
+*.tsbuildinfo
+
+# Knex.js
+knexfile.js.map
+
+# PM2
+ecosystem.config.js
+.pm2/
+
+# Docker
+.dockerignore
+Dockerfile
+docker-compose*.yml
+
+# Backup files
+*.bak
+*.backup
+*.old
+
+# Archive files
+*.zip
+*.tar.gz
+*.rar
+
+# Local development
+.local/
+local/
+
+# Sentry
+.sentryclirc
+
+# OpenAPI/Swagger
+openapi-spec.yaml.bak
+
+# Postman (optional - you might want to keep these)
+Backend_API_Environment.postman_environment.json
+Backend_API_Testing.postman_collection.json
+Buckets_API_Testing.postman_collection.json
+Events_API_Testing.postman_collection.json
+Week-API-Tests.postman_collection.json
+Events_API_Testing.postman_collection.json
+Events_API_Environment.postman_environment.json
+
+
+# Testing guides (optional - you might want to keep these)
+BUCKETS_API_TESTING_GUIDE.md
+EVENTS_API_TESTING_GUIDE.md
+POSTMAN_SETUP.md 
+README-API.md

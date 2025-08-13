@@ -1,0 +1,1542 @@
+openapi: 3.0.3
+info:
+  title: Backend API - Users & Players Management
+  description: |
+    Comprehensive API for managing CMS users, game players, and changelog tracking.
+    All endpoints use AJV validation with TypeBox schemas for request validation.
+    
+    ## Authentication
+    - JWT Bearer token required for protected endpoints
+    - Admin role required for user management operations
+    - Users can only update their own profile (name, email, password)
+    
+    ## Validation
+    - Request bodies are validated against TypeBox schemas
+    - Query parameters are validated for type safety and constraints
+    - All validation errors return detailed error messages
+    
+    ## Rate Limiting
+    - Standard rate limiting applied to all endpoints
+    
+    ## Error Handling
+    - Consistent error response format with HTTP status codes
+    - Detailed validation error messages
+    - Stack traces in development mode
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3031
+    description: Development server
+  - url: https://api.example.com
+    description: Production server
+
+security:
+  - bearerAuth: []
+
+paths:
+  /authentication:
+    post:
+      summary: Authenticate user and get access token
+      description: Login with email and password to receive JWT access token
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - strategy
+                - email
+                - password
+              properties:
+                strategy:
+                  type: string
+                  enum: [local]
+                  description: Authentication strategy (currently only local supported)
+                email:
+                  type: string
+                  format: email
+                  description: User's email address
+                  example: "admin@example.com"
+                password:
+                  type: string
+                  minLength: 6
+                  maxLength: 128
+                  description: User's password
+                  example: "password123"
+              additionalProperties: false
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                    description: JWT access token for authenticated requests
+                    example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    
+    get:
+      summary: Get current user profile
+      description: Retrieve the profile of the currently authenticated user
+      tags:
+        - Authentication
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users:
+    get:
+      summary: List CMS users
+      description: |
+        Retrieve a paginated list of CMS users with optional filtering and search.
+        Admin role required.
+      tags:
+        - Users Management
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Number of users to return (1-100)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 20
+        - name: skip
+          in: query
+          description: Number of users to skip for pagination
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 0
+        - name: searchName
+          in: query
+          description: Search term for user name (1-50 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+          example: "admin"
+        - name: searchEmail
+          in: query
+          description: Search term for user email (1-50 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+          example: "@example.com"
+        - name: searchId
+          in: query
+          description: Search term for user ID (1-10 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 10
+          example: "1"
+        - name: role
+          in: query
+          description: Filter by user role
+          required: false
+          schema:
+            type: string
+            enum: [user, moderator, admin]
+          example: "admin"
+        - name: blacklisted
+          in: query
+          description: Filter by blacklist status
+          required: false
+          schema:
+            type: boolean
+          example: false
+      responses:
+        '200':
+          description: Users retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  total:
+                    type: integer
+                    description: Total number of users matching criteria
+                  limit:
+                    type: integer
+                    description: Number of users returned
+                  skip:
+                    type: integer
+                    description: Number of users skipped
+        '400':
+          description: Query validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    
+    post:
+      summary: Create new CMS user
+      description: |
+        Create a new CMS user. First user creation doesn't require authentication.
+        Subsequent user creations require admin role.
+      tags:
+        - Users Management
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token (for subsequent users)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict - User already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: User ID
+        schema:
+          type: integer
+        example: 1
+    
+    get:
+      summary: Get user by ID
+      description: Retrieve a specific CMS user by ID. Admin role required.
+      tags:
+        - Users Management
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    
+    patch:
+      summary: Update user
+      description: |
+        Update user information. Users can only update their own profile (name, email, password).
+        Admin role required for updating other users or role/blacklist fields.
+      tags:
+        - Users Management
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: User updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    
+    delete:
+      summary: Delete user
+      description: Delete a CMS user. Admin role required.
+      tags:
+        - Users Management
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: User deleted successfully
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /players:
+    get:
+      summary: List players
+      description: |
+        Retrieve a paginated list of game players with optional filtering, search, and sorting.
+        Admin/moderator role required.
+      tags:
+        - Players Management
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Number of players to return (1-100)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+          example: 10
+        - name: skip
+          in: query
+          description: Number of players to skip for pagination
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 0
+        - name: searchUsername
+          in: query
+          description: Search term for username (1-50 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+          example: "player123"
+        - name: searchDisplayName
+          in: query
+          description: Search term for display name (1-100 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: "Player Name"
+        - name: searchUuid
+          in: query
+          description: Search term for player UUID (1-36 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 36
+          example: "911767c1"
+        - name: searchEmail
+          in: query
+          description: Search term for email (1-100 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: "@example.com"
+        - name: sort
+          in: query
+          description: JSON string for sorting (e.g., {"field": "username", "order": "asc"})
+          required: false
+          schema:
+            type: string
+          example: '{"field": "username", "order": "asc"}'
+        - name: username
+          in: query
+          description: Filter by exact username (3-50 characters)
+          required: false
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 50
+          example: "player123"
+        - name: email
+          in: query
+          description: Filter by email address
+          required: false
+          schema:
+            type: string
+            format: email
+          example: "player@example.com"
+        - name: chatBanned
+          in: query
+          description: Filter by chat ban status
+          required: false
+          schema:
+            type: boolean
+          example: false
+        - name: walletCoins
+          in: query
+          description: Filter by wallet coins (exact match)
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          example: 1000
+        - name: chatRole
+          in: query
+          description: Filter by chat role (0=User, 1=Mod, 2=Admin)
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2
+          example: 0
+        - name: createTimeFrom
+          in: query
+          description: Filter by creation date from (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-01-01T00:00:00.000Z"
+        - name: createTimeTo
+          in: query
+          description: Filter by creation date to (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-12-31T23:59:59.999Z"
+        - name: lastLoginFrom
+          in: query
+          description: Filter by last login date from (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-01-01T00:00:00.000Z"
+        - name: lastLoginTo
+          in: query
+          description: Filter by last login date to (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-12-31T23:59:59.999Z"
+      responses:
+        '200':
+          description: Players retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  players:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FlattenedPlayer'
+                  total:
+                    type: integer
+                    description: Total number of players matching criteria
+                  limit:
+                    type: integer
+                    description: Number of players returned
+                  skip:
+                    type: integer
+                    description: Number of players skipped
+        '400':
+          description: Query validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /players/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Player ID
+        schema:
+          type: integer
+        example: 1
+    
+    get:
+      summary: Get player by ID
+      description: Retrieve a specific game player by ID. Admin/moderator role required.
+      tags:
+        - Players Management
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Player retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlattenedPlayer'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Player not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    
+    patch:
+      summary: Update player
+      description: |
+        Update player information. Requires change reason for audit trail.
+        Admin/moderator role required.
+      tags:
+        - Players Management
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayerUpdate'
+      responses:
+        '200':
+          description: Player updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlattenedPlayer'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Player not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /changelogs:
+    get:
+      summary: List all changelogs
+      description: |
+        Retrieve a paginated list of all changelogs across players and CMS users.
+        Admin role required.
+      tags:
+        - Changelog Management
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Number of changelogs to return (1-1000)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 50
+          example: 50
+        - name: skip
+          in: query
+          description: Number of changelogs to skip for pagination
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 0
+        - name: from_date
+          in: query
+          description: Filter changelogs from this date (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-01-01T00:00:00.000Z"
+        - name: to_date
+          in: query
+          description: Filter changelogs to this date (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-12-31T23:59:59.999Z"
+        - name: sort
+          in: query
+          description: Sort order for modified_at field
+          required: false
+          schema:
+            type: object
+            properties:
+              field:
+                type: string
+                enum: [modified_at]
+                default: modified_at
+              order:
+                type: string
+                enum: [asc, desc]
+                default: desc
+            additionalProperties: false
+          example: '{"field": "modified_at", "order": "desc"}'
+      responses:
+        '200':
+          description: Changelogs retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changelogs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Changelog'
+                  total:
+                    type: integer
+                    description: Total number of changelogs matching criteria
+                  limit:
+                    type: integer
+                    description: Number of changelogs returned
+                  skip:
+                    type: integer
+                    description: Number of changelogs skipped
+        '400':
+          description: Query validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /players/{id}/history:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Player ID
+        schema:
+          type: integer
+        example: 1
+    
+    get:
+      summary: Get player changelog history
+      description: |
+        Retrieve the changelog history for a specific player.
+        Admin/moderator role required.
+      tags:
+        - Changelog Management
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Number of changelogs to return (1-1000)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 50
+          example: 50
+        - name: skip
+          in: query
+          description: Number of changelogs to skip for pagination
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 0
+        - name: from_date
+          in: query
+          description: Filter changelogs from this date (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-01-01T00:00:00.000Z"
+        - name: to_date
+          in: query
+          description: Filter changelogs to this date (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-12-31T23:59:59.999Z"
+        - name: sort
+          in: query
+          description: Sort order for modified_at field
+          required: false
+          schema:
+            type: object
+            properties:
+              field:
+                type: string
+                enum: [modified_at]
+                default: modified_at
+              order:
+                type: string
+                enum: [asc, desc]
+                default: desc
+            additionalProperties: false
+          example: '{"field": "modified_at", "order": "desc"}'
+      responses:
+        '200':
+          description: Player changelog history retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changelogs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Changelog'
+                  total:
+                    type: integer
+                    description: Total number of changelogs for this player
+                  limit:
+                    type: integer
+                    description: Number of changelogs returned
+                  skip:
+                    type: integer
+                    description: Number of changelogs skipped
+        '400':
+          description: Query validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Player not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /cms-users/{id}/changes:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: CMS User ID
+        schema:
+          type: integer
+        example: 1
+    
+    get:
+      summary: Get CMS user changelog history
+      description: |
+        Retrieve the changelog history for a specific CMS user.
+        Admin role required.
+      tags:
+        - Changelog Management
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Number of changelogs to return (1-1000)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 50
+          example: 50
+        - name: skip
+          in: query
+          description: Number of changelogs to skip for pagination
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 0
+        - name: from_date
+          in: query
+          description: Filter changelogs from this date (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-01-01T00:00:00.000Z"
+        - name: to_date
+          in: query
+          description: Filter changelogs to this date (ISO 8601)
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2024-12-31T23:59:59.999Z"
+        - name: sort
+          in: query
+          description: Sort order for modified_at field
+          required: false
+          schema:
+            type: object
+            properties:
+              field:
+                type: string
+                enum: [modified_at]
+                default: modified_at
+              order:
+                type: string
+                enum: [asc, desc]
+                default: desc
+            additionalProperties: false
+          example: '{"field": "modified_at", "order": "desc"}'
+      responses:
+        '200':
+          description: CMS user changelog history retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changelogs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Changelog'
+                  total:
+                    type: integer
+                    description: Total number of changelogs for this CMS user
+                  limit:
+                    type: integer
+                    description: Number of changelogs returned
+                  skip:
+                    type: integer
+                    description: Number of changelogs skipped
+        '400':
+          description: Query validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: CMS user not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /authentication endpoint
+
+  schemas:
+    # User Schemas
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Unique user identifier
+          example: 1
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: User's full name
+          example: "John Doe"
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: "john.doe@example.com"
+        role:
+          type: string
+          enum: [user, moderator, admin]
+          description: User's role in the system
+          example: "admin"
+        blacklisted:
+          type: boolean
+          description: Whether the user is blacklisted
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          description: User creation timestamp
+          example: "2024-01-01T00:00:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: User last update timestamp
+          example: "2024-01-01T00:00:00.000Z"
+      required:
+        - id
+        - name
+        - email
+        - role
+        - blacklisted
+        - createdAt
+        - updatedAt
+
+    UserCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          pattern: '^[a-zA-Z\\s]+$'
+          description: User's full name (letters and spaces only)
+          example: "John Doe"
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: "john.doe@example.com"
+        password:
+          type: string
+          minLength: 6
+          maxLength: 128
+          pattern: '^[^\\s]+$'
+          description: User's password (no spaces allowed)
+          example: "password123"
+        role:
+          type: string
+          enum: [user, moderator, admin]
+          default: user
+          description: User's role in the system
+          example: "user"
+      required:
+        - name
+        - email
+        - password
+      additionalProperties: false
+
+    UserUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          pattern: '^[a-zA-Z\\s]+$'
+          description: User's full name (letters and spaces only)
+          example: "John Doe"
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: "john.doe@example.com"
+        password:
+          type: string
+          minLength: 6
+          maxLength: 128
+          pattern: '^[^\\s]+$'
+          description: User's new password (no spaces allowed)
+          example: "newpassword123"
+        currentPassword:
+          type: string
+          minLength: 1
+          description: Current password (required when changing password)
+          example: "currentpassword"
+        role:
+          type: string
+          enum: [user, moderator, admin]
+          description: User's role in the system
+          example: "admin"
+        blacklisted:
+          type: boolean
+          description: Whether the user is blacklisted
+          example: false
+      minProperties: 1
+      additionalProperties: false
+
+    UserQuery:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+          description: Number of users to return
+        skip:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Number of users to skip
+        search:
+          type: string
+          minLength: 2
+          maxLength: 50
+          description: Search term for name or email
+        role:
+          type: string
+          enum: [user, moderator, admin]
+          description: Filter by user role
+        blacklisted:
+          type: boolean
+          description: Filter by blacklist status
+      additionalProperties: false
+
+    # Player Schemas
+    FlattenedPlayer:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Unique player identifier
+          example: 1
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          description: Player's username
+          example: "player123"
+        email:
+          type: string
+          format: email
+          description: Player's email address
+          example: "player@example.com"
+        walletCoins:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+          description: Player's wallet coins
+          example: 1000
+        chatRole:
+          type: integer
+          minimum: 0
+          maximum: 2
+          description: Chat role (0=User, 1=Mod, 2=Admin)
+          example: 0
+        chatBanned:
+          type: boolean
+          description: Whether player is banned from chat
+          example: false
+        createTime:
+          type: string
+          format: date-time
+          description: Player creation timestamp
+          example: "2024-01-01T00:00:00.000Z"
+        lastLogin:
+          type: string
+          format: date-time
+          description: Player's last login timestamp
+          example: "2024-01-01T00:00:00.000Z"
+        metadata:
+          type: object
+          description: Player metadata (level, experience, etc.)
+          additionalProperties: true
+          example:
+            level: 5
+            experience: 1250
+        stats:
+          type: object
+          description: Player statistics
+          additionalProperties: true
+          example:
+            gamesPlayed: 25
+            wins: 15
+      required:
+        - id
+        - username
+        - email
+        - walletCoins
+        - chatRole
+        - chatBanned
+        - createTime
+        - lastLogin
+
+    PlayerUpdate:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            username:
+              type: string
+              minLength: 3
+              maxLength: 50
+              pattern: '^[a-zA-Z0-9_-]+$'
+              description: Player's username (alphanumeric with underscores and hyphens)
+              example: "player123"
+            email:
+              type: string
+              format: email
+              description: Player's email address
+              example: "player@example.com"
+            walletCoins:
+              type: integer
+              minimum: 0
+              maximum: 999999999
+              description: Player's wallet coins
+              example: 1000
+            chatRole:
+              type: integer
+              minimum: 0
+              maximum: 2
+              description: Chat role (0=User, 1=Mod, 2=Admin)
+              example: 0
+            chatBanned:
+              type: boolean
+              description: Whether player is banned from chat
+              example: false
+            metadata:
+              type: object
+              description: Player metadata updates
+              additionalProperties: true
+              example:
+                level: 6
+                experience: 1500
+            stats:
+              type: object
+              description: Player statistics updates
+              additionalProperties: true
+              example:
+                gamesPlayed: 26
+                wins: 16
+          minProperties: 1
+          additionalProperties: true
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+          description: Reason for the change (required for audit trail)
+          example: "Player leveled up after completing quest"
+      required:
+        - data
+        - reason
+      additionalProperties: false
+
+    PlayerQuery:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+          description: Number of players to return
+        skip:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Number of players to skip
+        search:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Search term for username or email
+        sort:
+          type: string
+          description: JSON string for sorting
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          description: Filter by exact username
+        email:
+          type: string
+          format: email
+          description: Filter by email address
+        chatBanned:
+          type: string
+          enum: [true, false]
+          description: Filter by chat ban status
+        walletCoins:
+          type: integer
+          minimum: 0
+          description: Filter by wallet coins
+        chatRole:
+          type: integer
+          minimum: 0
+          maximum: 2
+          description: Filter by chat role
+        createTimeFrom:
+          type: string
+          format: date-time
+          description: Filter by creation date from
+        createTimeTo:
+          type: string
+          format: date-time
+          description: Filter by creation date to
+        lastLoginFrom:
+          type: string
+          format: date-time
+          description: Filter by last login date from
+        lastLoginTo:
+          type: string
+          format: date-time
+          description: Filter by last login date to
+      additionalProperties: false
+
+    # Changelog Schemas
+    Changelog:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Unique changelog identifier
+          example: 1
+        tableName:
+          type: string
+          description: Name of the table that was changed
+          example: "players"
+        recordId:
+          type: integer
+          description: ID of the record that was changed
+          example: 1
+        fieldName:
+          type: string
+          description: Name of the field that was changed
+          example: "walletCoins"
+        oldValue:
+          type: string
+          description: Previous value of the field
+          example: "1000"
+        newValue:
+          type: string
+          description: New value of the field
+          example: "1500"
+        changeReason:
+          type: string
+          description: Reason for the change
+          example: "Player leveled up after completing quest"
+        changedBy:
+          type: integer
+          description: ID of the CMS user who made the change
+          example: 1
+        changedByUser:
+          type: object
+          description: CMS user who made the change
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            email:
+              type: string
+        modifiedAt:
+          type: string
+          format: date-time
+          description: When the change was made
+          example: "2024-01-01T00:00:00.000Z"
+      required:
+        - id
+        - tableName
+        - recordId
+        - fieldName
+        - oldValue
+        - newValue
+        - changeReason
+        - changedBy
+        - modifiedAt
+
+    ChangelogQuery:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 50
+          description: Number of changelogs to return
+        skip:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Number of changelogs to skip
+        from_date:
+          type: string
+          format: date-time
+          description: Filter changelogs from this date
+        to_date:
+          type: string
+          format: date-time
+          description: Filter changelogs to this date
+        sort:
+          type: object
+          properties:
+            field:
+              type: string
+              enum: [modified_at]
+              default: modified_at
+            order:
+              type: string
+              enum: [asc, desc]
+              default: desc
+          additionalProperties: false
+      additionalProperties: false
+
+    # Error Schemas
+    Error:
+      type: object
+      properties:
+        status:
+          type: integer
+          description: HTTP status code
+          example: 400
+        code:
+          type: string
+          description: Error code
+          example: "VALIDATION_ERROR"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Request validation failed"
+        timestamp:
+          type: string
+          format: date-time
+          description: When the error occurred
+          example: "2024-01-01T00:00:00.000Z"
+        path:
+          type: string
+          description: Request path that caused the error
+          example: "/users"
+        details:
+          type: object
+          description: Additional error details
+          additionalProperties: true
+      required:
+        - status
+        - code
+        - message
+        - timestamp
+        - path
+
+    ValidationError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            code:
+              example: "VALIDATION_ERROR"
+            message:
+              example: "Request validation failed"
+            details:
+              type: object
+              properties:
+                errors:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      field:
+                        type: string
+                        description: Field that failed validation
+                        example: "email"
+                      message:
+                        type: string
+                        description: Validation error message
+                        example: "Please provide a valid email address"
+                      keyword:
+                        type: string
+                        description: AJV validation keyword that failed
+                        example: "format"
+                      params:
+                        type: object
+                        description: Additional validation parameters
+                        additionalProperties: true
+                  example:
+                    - field: "email"
+                      message: "Please provide a valid email address"
+                      keyword: "format"
+                      params:
+                        format: "email"
+
+tags:
+  - name: Authentication
+    description: User authentication and profile management
+  - name: Users Management
+    description: CMS user management operations
+  - name: Players Management
+    description: Game player management operations
+  - name: Changelog Management
+    description: Audit trail and change history tracking 
