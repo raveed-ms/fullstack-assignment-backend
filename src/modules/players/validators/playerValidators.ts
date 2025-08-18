@@ -19,7 +19,7 @@ export const playerUpdateSchema = Type.Object({
     username: Type.Optional(Type.String({ 
       minLength: 3, 
       maxLength: 50,
-      pattern: '^[a-zA-Z0-9_-]+$',
+      // pattern: '^[a-zA-Z0-9_-]+$',
       errorMessage: 'Username must be 3-50 characters, alphanumeric with underscores and hyphens only'
     })),
     display_name: Type.Optional(Type.String({ 

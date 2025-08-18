@@ -11,6 +11,12 @@ interface DbConfig {
   database: string;
   user: string;
   password?: string;
+  // Optional SSL for managed Postgres providers like Neon
+  ssl?: boolean | {
+    rejectUnauthorized?: boolean;
+  };
+  // SCRAM channel binding (require/prefer/disable)
+  channelBinding?: 'require' | 'prefer' | 'disable';
 }
 
 export function createKnexConfig(config: DbConfig): Knex.Config {
@@ -27,7 +33,10 @@ export const cmsDbConfig: DbConfig = {
   port: Number(requireEnv('CMS_DB_PORT')),
   database: requireEnv('CMS_DB_NAME'),
   user: requireEnv('CMS_DB_USER'),
-  password: process.env.CMS_DB_PASSWORD
+  password: process.env.CMS_DB_PASSWORD,
+  // If CMS_DB_SSL is set to 'require', enable SSL with relaxed cert check (typical for Neon pooler)
+  ssl: process.env.CMS_DB_SSL === 'require' ? { rejectUnauthorized: false } : undefined,
+  channelBinding: (process.env.CMS_DB_CHANNEL_BINDING as any) || undefined
 };
 
 // Player Database Config
@@ -36,7 +45,10 @@ export const playerDbConfig: DbConfig = {
   port: Number(requireEnv('PLAYER_DB_PORT')),
   database: requireEnv('PLAYER_DB_NAME'),
   user: requireEnv('PLAYER_DB_USER'),
-  password: process.env.PLAYER_DB_PASSWORD
+  password: process.env.PLAYER_DB_PASSWORD,
+  // If PLAYER_DB_SSL is set to 'require', enable SSL with relaxed cert check (typical for Neon pooler)
+  ssl: process.env.PLAYER_DB_SSL === 'require' ? { rejectUnauthorized: false } : undefined,
+  channelBinding: (process.env.PLAYER_DB_CHANNEL_BINDING as any) || undefined
 };
 
 // Create Knex instances
