@@ -60,10 +60,10 @@ export const userUpdateSchema = Type.Object({
   })),
   role: Type.Optional(Type.Union([
     Type.Literal('user'),
-    Type.Literal('moderator'),
+    Type.Literal('mod'),
     Type.Literal('admin')
   ], {
-    errorMessage: 'Role must be user, moderator, or admin'
+    errorMessage: 'Role must be user, mod, or admin'
   })),
   blacklisted: Type.Optional(Type.Boolean({
     errorMessage: 'Blacklisted must be true or false'
@@ -108,10 +108,10 @@ export const userQuerySchema = Type.Object({
   })),
   role: Type.Optional(Type.Union([
     Type.Literal('user'),
-    Type.Literal('moderator'),
+    Type.Literal('mod'),
     Type.Literal('admin')
   ], {
-    errorMessage: 'Role must be user, moderator, or admin'
+    errorMessage: 'Role must be user, mod, or admin'
   })),
   blacklisted: Type.Optional(Type.Boolean({
     errorMessage: 'Blacklisted must be true or false'

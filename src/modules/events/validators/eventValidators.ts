@@ -72,8 +72,8 @@ export const eventCreateSchema = Type.Object({
   }),
   entryFees: Type.Number({ 
     minimum: 0,
-    maximum: 100,
-    errorMessage: 'Entry fees must be between 0 and 100'
+    maximum: 10000,
+    errorMessage: 'Entry fees must be between 0 and 10000'
   }),
   startDate: Type.Optional(Type.String({ 
     format: 'date-time',
@@ -115,8 +115,8 @@ export const eventUpdateSchema = Type.Object({
   })),
   entryFees: Type.Optional(Type.Number({ 
     minimum: 0,
-    maximum: 100,
-    errorMessage: 'Entry fees must be between 0 and 100'
+    maximum: 10000,
+    errorMessage: 'Entry fees must be between 0 and 10000'
   })),
   startDate: Type.Optional(Type.String({ 
     format: 'date-time',
@@ -188,10 +188,12 @@ export const eventQuerySchema = Type.Object({
       Type.Literal('status'),
       Type.Literal('start_date'),
       Type.Literal('end_date'),
+      Type.Literal('number_of_participants'),
+      Type.Literal('entry_fees'),
       Type.Literal('created_at'),
       Type.Literal('updated_at')
     ], {
-      errorMessage: 'Sort field must be one of: id, name, status, start_date, end_date, created_at, updated_at'
+      errorMessage: 'Sort field must be one of: id, name, status, start_date, end_date, number_of_participants, entry_fees, created_at, updated_at'
     }),
     order: Type.Union([
       Type.Literal('asc'),

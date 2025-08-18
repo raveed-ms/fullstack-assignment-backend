@@ -10,94 +10,130 @@ export function knexSeasonRepo(seasonDb: Knex): SeasonRepo {
 
   return {
     async find(query: SeasonQuery = {}) {
-      const { 
-        limit, 
-        skip, 
-        sort, 
-        select, 
-        status, 
-        startDateFrom, 
-        startDateTo, 
-        endDateFrom, 
-        endDateTo, 
-        search,
-        ...whereClause 
-      } = query;
-      
-      let queryBuilder = seasonDb(table);
-      
-      // Apply status filter
-      if (status) {
-        queryBuilder = queryBuilder.where({ status });
+      try {
+        const { 
+          limit, 
+          skip, 
+          sort, 
+          select, 
+          status, 
+          startDateFrom, 
+          startDateTo, 
+          endDateFrom, 
+          endDateTo, 
+          search,
+          ...whereClause 
+        } = query;
+        
+        let queryBuilder = seasonDb(table);
+        
+        // Apply status filter
+        if (status) {
+          queryBuilder = queryBuilder.where({ status });
+        }
+        
+        // Apply date range filters
+        if (startDateFrom) {
+          queryBuilder = queryBuilder.where('start_date', '>=', ensureUTC(startDateFrom));
+        }
+        if (startDateTo) {
+          queryBuilder = queryBuilder.where('start_date', '<=', ensureUTC(startDateTo));
+        }
+        if (endDateFrom) {
+          queryBuilder = queryBuilder.where('end_date', '>=', ensureUTC(endDateFrom));
+        }
+        if (endDateTo) {
+          queryBuilder = queryBuilder.where('end_date', '<=', ensureUTC(endDateTo));
+        }
+        
+        // Apply search filter
+        if (search) {
+          queryBuilder = queryBuilder.where(function(this: any) {
+            this.where('title', 'ilike', `%${search}%`)
+              .orWhere('id', '=', parseInt(search) || 0); // Use simple integer comparison instead of CAST
+          });
+        }
+        
+        // Apply additional where conditions
+        if (Object.keys(whereClause).length > 0) {
+          queryBuilder = queryBuilder.where(whereClause);
+        }
+        
+        // Apply sorting
+        if (sort) {
+          try {
+            if (typeof sort === 'string') {
+              // Parse JSON string format
+              const sortObj = JSON.parse(sort);
+              Object.entries(sortObj).forEach(([field, order]) => {
+                if (order === 'asc' || order === 'desc') {
+                  queryBuilder = queryBuilder.orderBy(field, order);
+                }
+              });
+            } else if (typeof sort === 'object') {
+              // Handle object format from frontend: { field: 'column_name', order: 'asc' }
+              if ('field' in sort && 'order' in sort) {
+                const field = (sort as any).field;
+                const order = (sort as any).order;
+                if (field && (order === 'asc' || order === 'desc')) {
+                  queryBuilder = queryBuilder.orderBy(field, order);
+                }
+              } else {
+                // Handle direct object format: { column_name: 'asc' }
+                Object.entries(sort).forEach(([field, order]) => {
+                  if (order === 'asc' || order === 'desc') {
+                    queryBuilder = queryBuilder.orderBy(field, order);
+                  }
+                });
+              }
+            } else {
+              console.warn('Invalid sort parameter format:', sort);
+            }
+          } catch (error) {
+            console.error('Error parsing sort parameter:', error);
+            // Continue without sorting if parsing fails
+          }
+        } else {
+          // Default sorting by start_date descending
+          queryBuilder = queryBuilder.orderBy('start_date', 'desc');
+        }
+        
+        // Apply pagination
+        if (limit) {
+          queryBuilder = queryBuilder.limit(limit);
+        }
+        if (skip) {
+          queryBuilder = queryBuilder.offset(skip);
+        }
+        
+        // Apply field selection
+        if (select) {
+          queryBuilder = queryBuilder.select(select);
+        } else {
+          queryBuilder = queryBuilder.select('*');
+        }
+        
+        console.log('Season query SQL:', queryBuilder.toString());
+        
+        const rows = await queryBuilder;
+        
+        // Transform database rows to interface format
+        return rows.map(row => ({
+          id: row.id,
+          title: row.title,
+          startDate: row.start_date,
+          endDate: row.end_date,
+          status: row.status,
+          reward: row.reward,
+          createdBy: row.created_by,
+          updatedBy: row.updated_by,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at
+        }));
+      } catch (error) {
+        console.error('Season repository find error:', error);
+        throw error;
       }
-      
-      // Apply date range filters
-      if (startDateFrom) {
-        queryBuilder = queryBuilder.where('start_date', '>=', ensureUTC(startDateFrom));
-      }
-      if (startDateTo) {
-        queryBuilder = queryBuilder.where('start_date', '<=', ensureUTC(startDateTo));
-      }
-      if (endDateFrom) {
-        queryBuilder = queryBuilder.where('end_date', '>=', ensureUTC(endDateFrom));
-      }
-      if (endDateTo) {
-        queryBuilder = queryBuilder.where('end_date', '<=', ensureUTC(endDateTo));
-      }
-      
-      // Apply search filter
-      if (search) {
-        queryBuilder = queryBuilder.where(function(this: any) {
-          this.where('title', 'ilike', `%${search}%`)
-            .orWhereRaw('CAST(id AS TEXT)', 'ilike', `%${search}%`);
-        });
-      }
-      
-      // Apply additional where conditions
-      if (Object.keys(whereClause).length > 0) {
-        queryBuilder = queryBuilder.where(whereClause);
-      }
-      
-      // Apply sorting
-      if (sort) {
-        Object.entries(sort).forEach(([field, order]) => {
-          queryBuilder = queryBuilder.orderBy(field, order as 'asc' | 'desc');
-        });
-      } else {
-        // Default sorting by start_date descending
-        queryBuilder = queryBuilder.orderBy('start_date', 'desc');
-      }
-      
-      // Apply pagination
-      if (limit) {
-        queryBuilder = queryBuilder.limit(limit);
-      }
-      if (skip) {
-        queryBuilder = queryBuilder.offset(skip);
-      }
-      
-      // Apply field selection
-      if (select) {
-        queryBuilder = queryBuilder.select(select);
-      } else {
-        queryBuilder = queryBuilder.select('*');
-      }
-      
-      const rows = await queryBuilder;
-      
-      // Transform database rows to interface format
-      return rows.map(row => ({
-        id: row.id,
-        title: row.title,
-        startDate: row.start_date,
-        endDate: row.end_date,
-        status: row.status,
-        reward: row.reward,
-        createdBy: row.created_by,
-        updatedBy: row.updated_by,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
-      }));
     },
 
     async get(id: number) {
@@ -139,7 +175,7 @@ export function knexSeasonRepo(seasonDb: Knex): SeasonRepo {
             title: data.title,
             start_date: utcStartDate,
             end_date: utcEndDate,
-            reward: JSON.stringify(data.reward),
+            reward: data.reward, // Pass object directly for jsonb field
             status: 'DRAFT',
             created_by: createdBy,
             updated_by: createdBy,
@@ -201,7 +237,7 @@ export function knexSeasonRepo(seasonDb: Knex): SeasonRepo {
         }
         if (data.status !== undefined) updateData.status = data.status;
         if (data.reward !== undefined) {
-          updateData.reward = JSON.stringify(data.reward);
+          updateData.reward = data.reward; // Pass object directly for jsonb field
         }
         
         const [row] = await seasonDb(table)

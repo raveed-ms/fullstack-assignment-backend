@@ -21,7 +21,7 @@ export async function up(knex: Knex): Promise<void> {
     table.index(['entity_type', 'modified_at'], 'idx_changelogs_type_date');
 
     // Foreign key constraints
-    table.foreign('modified_by').references('id').inTable('users').onDelete('CASCADE');
+    table.foreign('modified_by').references('id').inTable('users');
   });
 }
 

@@ -3,6 +3,7 @@ import { PlayerRepo } from './player.repo';
 import { FlattenedPlayer } from '../types/player';
 import { ErrorHandler } from '../../../shared';
 import { ErrorCodes } from '../../../shared/errors/errorCodes';
+import { getCurrentUTC } from '../../../shared/utils/dateUtils';
 import { flattenPlayer } from '../utils/metadata';
 import { ChangelogService } from '../services/changelog.service';
 
@@ -87,7 +88,18 @@ export function knexPlayerRepo(
       // Handle query parameters
       const { $limit, $skip, $sort, $select, search, limit, skip, sort, select, ...whereClause } = query;
       
-      let queryBuilder = playerDb(table);
+      // Join with storage table to get MOU data
+      let queryBuilder = playerDb(table)
+        .leftJoin('storage as storage_mou', function() {
+          this.on('users.id', '=', 'storage_mou.user_id')
+            .andOn('storage_mou.collection', '=', playerDb.raw("'Progress'"))
+            .andOn('storage_mou.key', '=', playerDb.raw("'PlayerRatingData'"));
+        })
+        .leftJoin('storage as storage_cash', function() {
+          this.on('users.id', '=', 'storage_cash.user_id')
+            .andOn('storage_cash.collection', '=', playerDb.raw("'UserState'"))
+            .andOn('storage_cash.key', '=', playerDb.raw("'UserStats'"));
+        });
       
       // Apply where conditions for direct database columns
       const directColumns = [
@@ -95,7 +107,9 @@ export function knexPlayerRepo(
         'timezone', 'email', 'password', 'edge_count', 'create_time', 
         'update_time', 'verify_time', 'disable_time', 'facebook_id', 
         'google_id', 'gamecenter_id', 'steam_id', 'custom_id', 
-        'facebook_instant_game_id', 'apple_id'
+        'facebook_instant_game_id', 'apple_id',
+        // Date range filter keys
+        'createTimeFrom', 'createTimeTo', 'updateTimeFrom', 'updateTimeTo'
       ];
       
       const directFilters: any = {};
@@ -124,13 +138,13 @@ export function knexPlayerRepo(
           if (dateRangeFilters.includes(key)) {
             // Handle date range filters
             if (key === 'createTimeFrom' && value) {
-              queryBuilder = queryBuilder.where('create_time', '>=', value);
+              queryBuilder = queryBuilder.where('users.create_time', '>=', value);
             } else if (key === 'createTimeTo' && value) {
-              queryBuilder = queryBuilder.where('create_time', '<=', value);
+              queryBuilder = queryBuilder.where('users.create_time', '<=', value);
             } else if (key === 'updateTimeFrom' && value) {
-              queryBuilder = queryBuilder.where('update_time', '>=', value);
+              queryBuilder = queryBuilder.where('users.update_time', '>=', value);
             } else if (key === 'updateTimeTo' && value) {
-              queryBuilder = queryBuilder.where('update_time', '<=', value);
+              queryBuilder = queryBuilder.where('users.update_time', '<=', value);
             }
           } else {
             regularFilters[key] = value;
@@ -141,6 +155,58 @@ export function knexPlayerRepo(
         if (Object.keys(regularFilters).length > 0) {
           queryBuilder = queryBuilder.where(regularFilters);
         }
+      }
+      
+      // Apply MOU filter from storage table
+      if (metadataFilters.mou !== undefined) {
+        const mouValue = metadataFilters.mou;
+        if (typeof mouValue === 'object' && mouValue !== null && !Array.isArray(mouValue)) {
+          const rangeValue = mouValue as any;
+          // Handle range queries for MOU
+          if (rangeValue.$gte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric >= ?', [rangeValue.$gte]);
+          }
+          if (rangeValue.$lte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric <= ?', [rangeValue.$lte]);
+          }
+          if (rangeValue.$gt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric > ?', [rangeValue.$gt]);
+          }
+          if (rangeValue.$lt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric < ?', [rangeValue.$lt]);
+          }
+        } else {
+          // Handle exact match for MOU
+          queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric = ?', [mouValue]);
+        }
+        // Remove MOU from metadataFilters to avoid double processing
+        delete metadataFilters.mou;
+      }
+
+      // Apply Cash Deposit filter from storage table
+      if (metadataFilters.cashDeposit !== undefined) {
+        const cashDepositValue = metadataFilters.cashDeposit;
+        if (typeof cashDepositValue === 'object' && cashDepositValue !== null && !Array.isArray(cashDepositValue)) {
+          const rangeValue = cashDepositValue as any;
+          // Handle range queries for Cash Deposit
+          if (rangeValue.$gte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric >= ?', [rangeValue.$gte]);
+          }
+          if (rangeValue.$lte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric <= ?', [rangeValue.$lte]);
+          }
+          if (rangeValue.$gt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric > ?', [rangeValue.$gt]);
+          }
+          if (rangeValue.$lt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric < ?', [rangeValue.$lt]);
+          }
+        } else {
+          // Handle exact match for Cash Deposit
+          queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric = ?', [cashDepositValue]);
+        }
+        // Remove Cash Deposit from metadataFilters to avoid double processing
+        delete metadataFilters.cashDeposit;
       }
       
       // Apply metadata filters
@@ -242,11 +308,20 @@ export function knexPlayerRepo(
             sortObj = {};
           }
         }
-        Object.entries(sortObj).forEach(([field, order]) => {
-          const orderStr = (order as string).toLowerCase();
+        // Handle new format: { field: "username", order: "asc" }
+        if (sortObj.field && sortObj.order) {
+          const field = sortObj.field;
+          const orderStr = (sortObj.order as string).toLowerCase();
+          
           if (directColumns.includes(field)) {
             // Direct column sorting
             queryBuilder = queryBuilder.orderBy(field, orderStr as 'asc' | 'desc');
+          } else if (field === 'mou') {
+            // MOU field sorting from storage table
+            queryBuilder = queryBuilder.orderByRaw(`COALESCE(storage_mou.value->>'Mou', '0')::numeric ${orderStr.toUpperCase()}`);
+          } else if (field === 'cashDeposit') {
+            // Cash Deposit field sorting from storage table
+            queryBuilder = queryBuilder.orderByRaw(`COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric ${orderStr.toUpperCase()}`);
           } else if (field.startsWith('wallet')) {
             // Wallet field sorting
             const walletField = field.replace('wallet', '');
@@ -263,7 +338,37 @@ export function knexPlayerRepo(
               queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
             }
           }
-        });
+        } else {
+          // Handle old format: { "username": "asc" }
+          Object.entries(sortObj).forEach(([field, order]) => {
+            const orderStr = (order as string).toLowerCase();
+            if (directColumns.includes(field)) {
+              // Direct column sorting
+              queryBuilder = queryBuilder.orderBy(field, orderStr as 'asc' | 'desc');
+            } else if (field === 'mou') {
+              // MOU field sorting from storage table
+              queryBuilder = queryBuilder.orderByRaw(`COALESCE(storage_mou.value->>'Mou', '0')::numeric ${orderStr.toUpperCase()}`);
+            } else if (field === 'cashDeposit') {
+              // Cash Deposit field sorting from storage table
+              queryBuilder = queryBuilder.orderByRaw(`COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric ${orderStr.toUpperCase()}`);
+            } else if (field.startsWith('wallet')) {
+              // Wallet field sorting
+              const walletField = field.replace('wallet', '');
+              const jsonPath = getWalletJsonPath(walletField);
+              if (jsonPath) {
+                const jsonbPath = buildJsonbPath('wallet', jsonPath);
+                queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
+              }
+            } else {
+              // Metadata field sorting
+              const jsonPath = getMetadataJsonPath(field);
+              if (jsonPath) {
+                const jsonbPath = buildJsonbPath('metadata', jsonPath);
+                queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
+              }
+            }
+          });
+        }
       } else {
         // Default sorting by update_time
         queryBuilder = queryBuilder.orderBy('update_time', 'desc');
@@ -281,7 +386,12 @@ export function knexPlayerRepo(
       if ($select || select) {
         queryBuilder = queryBuilder.select($select || select);
       } else {
-        queryBuilder = queryBuilder.select('*');
+        // Select all fields from users table plus MOU and Cash Deposit from storage table
+        queryBuilder = queryBuilder.select([
+          'users.*',
+          playerDb.raw('COALESCE(storage_mou.value->>\'Mou\', \'0\') as mou'),
+          playerDb.raw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\') as user_cash_deposit')
+        ]);
       }
       
       const rows = await queryBuilder;
@@ -417,8 +527,8 @@ export function knexPlayerRepo(
           }
         });
         
-        // Add update_time to direct updates
-        directUpdates.update_time = new Date().toISOString();
+        // Add update_time to direct updates - ensure UTC
+        directUpdates.update_time = getCurrentUTC();
         
         // Prepare the final update object
         const finalUpdate: any = { ...directUpdates };
@@ -494,7 +604,19 @@ export function knexPlayerRepo(
     async count(query = {}) {
       const { search, $limit, $skip, $sort, $select, limit, skip, sort, select, ...whereClause } = query;
       
-      let queryBuilder = playerDb(table).count('* as count');
+      // Join with storage table to get MOU data for filtering
+      let queryBuilder = playerDb(table)
+        .leftJoin('storage as storage_mou', function() {
+          this.on('users.id', '=', 'storage_mou.user_id')
+            .andOn('storage_mou.collection', '=', playerDb.raw("'Progress'"))
+            .andOn('storage_mou.key', '=', playerDb.raw("'PlayerRatingData'"));
+        })
+        .leftJoin('storage as storage_cash', function() {
+          this.on('users.id', '=', 'storage_cash.user_id')
+            .andOn('storage_cash.collection', '=', playerDb.raw("'UserState'"))
+            .andOn('storage_cash.key', '=', playerDb.raw("'UserStats'"));
+        })
+        .count('users.id as count');
       
       // Apply where conditions for direct database columns
       const directColumns = [
@@ -502,7 +624,9 @@ export function knexPlayerRepo(
         'timezone', 'email', 'password', 'edge_count', 'create_time', 
         'update_time', 'verify_time', 'disable_time', 'facebook_id', 
         'google_id', 'gamecenter_id', 'steam_id', 'custom_id', 
-        'facebook_instant_game_id', 'apple_id'
+        'facebook_instant_game_id', 'apple_id',
+        // Date range filter keys
+        'createTimeFrom', 'createTimeTo', 'updateTimeFrom', 'updateTimeTo'
       ];
       
       const directFilters: any = {};
@@ -531,13 +655,13 @@ export function knexPlayerRepo(
           if (dateRangeFilters.includes(key)) {
             // Handle date range filters
             if (key === 'createTimeFrom' && value) {
-              queryBuilder = queryBuilder.where('create_time', '>=', value);
+              queryBuilder = queryBuilder.where('users.create_time', '>=', value);
             } else if (key === 'createTimeTo' && value) {
-              queryBuilder = queryBuilder.where('create_time', '<=', value);
+              queryBuilder = queryBuilder.where('users.create_time', '<=', value);
             } else if (key === 'updateTimeFrom' && value) {
-              queryBuilder = queryBuilder.where('update_time', '>=', value);
+              queryBuilder = queryBuilder.where('users.update_time', '>=', value);
             } else if (key === 'updateTimeTo' && value) {
-              queryBuilder = queryBuilder.where('update_time', '<=', value);
+              queryBuilder = queryBuilder.where('users.update_time', '<=', value);
             }
           } else {
             regularFilters[key] = value;
@@ -548,6 +672,57 @@ export function knexPlayerRepo(
         if (Object.keys(regularFilters).length > 0) {
           queryBuilder = queryBuilder.where(regularFilters);
         }
+      }
+      
+      // Apply MOU filter from storage table
+      if (metadataFilters.mou !== undefined) {
+        const mouValue = metadataFilters.mou;
+        if (typeof mouValue === 'object' && mouValue !== null && !Array.isArray(mouValue)) {
+          const rangeValue = mouValue as any;
+          // Handle range queries for MOU
+          if (rangeValue.$gte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric >= ?', [rangeValue.$gte]);
+          }
+          if (rangeValue.$lte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric <= ?', [rangeValue.$lte]);
+          }
+          if (rangeValue.$gt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric > ?', [rangeValue.$gt]);
+          }
+          if (rangeValue.$lt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric < ?', [rangeValue.$lt]);
+          }
+        } else {
+          // Handle exact match for MOU
+          queryBuilder = queryBuilder.whereRaw('COALESCE(storage_mou.value->>\'Mou\', \'0\')::numeric = ?', [mouValue]);
+        }
+        // Remove MOU from metadataFilters to avoid double processing
+        delete metadataFilters.mou;
+      }
+      // Apply Cash Deposit filter from storage table
+      if (metadataFilters.cashDeposit !== undefined) {
+        const cashDepositValue = metadataFilters.cashDeposit;
+        if (typeof cashDepositValue === 'object' && cashDepositValue !== null && !Array.isArray(cashDepositValue)) {
+          const rangeValue = cashDepositValue as any;
+          // Handle range queries for Cash Deposit
+          if (rangeValue.$gte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric >= ?', [rangeValue.$gte]);
+          }
+          if (rangeValue.$lte !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric <= ?', [rangeValue.$lte]);
+          }
+          if (rangeValue.$gt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric > ?', [rangeValue.$gt]);
+          }
+          if (rangeValue.$lt !== undefined) {
+            queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric < ?', [rangeValue.$lt]);
+          }
+        } else {
+          // Handle exact match for Cash Deposit
+          queryBuilder = queryBuilder.whereRaw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\')::numeric = ?', [cashDepositValue]);
+        }
+        // Remove Cash Deposit from metadataFilters to avoid double processing
+        delete metadataFilters.cashDeposit;
       }
       
       // Apply metadata filters

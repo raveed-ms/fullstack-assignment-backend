@@ -67,6 +67,42 @@ export function knexUserRepo(knex: Knex): UserRepo {
       return rows as User[];
     },
 
+    async count(query = {}) {
+      const { $limit, $skip, $sort, $select, searchName, searchEmail, searchId, role, blacklisted, ...otherWhereClause } = query;
+      let queryBuilder = knex<User>(table);
+
+      // Handle search parameters - search across specific fields
+      if (searchName) {
+        queryBuilder = queryBuilder.where('name', 'ilike', `%${searchName}%`);
+      }
+      
+      if (searchEmail) {
+        queryBuilder = queryBuilder.where('email', 'ilike', `%${searchEmail}%`);
+      }
+      
+      if (searchId) {
+        queryBuilder = queryBuilder.where(knex.raw('CAST(id AS TEXT)'), 'ilike', `%${searchId}%`);
+      }
+
+      // Handle role parameter
+      if (role) {
+        queryBuilder = queryBuilder.where({ role });
+      }
+
+      // Handle blacklisted parameter
+      if (blacklisted !== undefined) {
+        queryBuilder = queryBuilder.where({ blacklisted });
+      }
+
+      // Handle other where clauses
+      if (Object.keys(otherWhereClause).length > 0) {
+        queryBuilder = queryBuilder.where(otherWhereClause);
+      }
+
+      const result = await queryBuilder.count('* as count').first();
+      return result ? (result as any).count : 0;
+    },
+
     async get(id: number) {
       const row = await knex<User>(table).where({ id }).first();
       if (!row) {

@@ -2,6 +2,7 @@ import { ChangelogRepo } from '../repos/changelog.repo';
 import { PlayerChangelog, ChangelogQuery } from '../types/changelog';
 import { FlattenedPlayer } from '../types/player';
 import { ErrorHandler } from '../../../shared';
+import { getCurrentUTC } from '../../../shared/utils/dateUtils';
 
 export class ChangelogService {
   constructor(private repo: ChangelogRepo) {}
@@ -50,7 +51,7 @@ export class ChangelogService {
       return await this.repo.create({
         player_id: playerId,
         cms_user_id: cmsUserId,
-        modified_at: new Date(),
+        modified_at: new Date(getCurrentUTC()),
         previous_state: previousState,
         new_state: newState,
         change_reason: reason,

@@ -72,16 +72,38 @@ export const seasonQuerySchema = Type.Object({
   ], { errorMessage: 'Skip must be a non-negative number' })),
   
   // Sorting
-  sort: Type.Optional(Type.String({ 
-    maxLength: 200,
-    errorMessage: 'Sort parameter must be a valid JSON string'
-  })),
+  sort: Type.Optional(Type.Union([
+    Type.String({ 
+      maxLength: 200,
+      errorMessage: 'Sort parameter must be a valid JSON string'
+    }),
+    Type.Object({
+      field: Type.Union([
+        Type.Literal('id'),
+        Type.Literal('title'),
+        Type.Literal('status'),
+        Type.Literal('start_date'),
+        Type.Literal('end_date')
+      ], { errorMessage: 'Sort field must be a valid column name' }),
+      order: Type.Union([
+        Type.Literal('asc'),
+        Type.Literal('desc')
+      ], { errorMessage: 'Sort order must be asc or desc' })
+    }, { errorMessage: 'Sort must have field and order properties' })
+  ], { errorMessage: 'Sort parameter must be a valid JSON string or object' })),
   
   // Field selection
-  select: Type.Optional(Type.String({ 
-    maxLength: 200,
-    errorMessage: 'Select parameter must be a valid JSON string'
-  })),
+  select: Type.Optional(Type.Union([
+    Type.String({ 
+      maxLength: 200,
+      errorMessage: 'Select parameter must be a valid JSON string'
+    }),
+    Type.Array(Type.String(), { 
+      minItems: 1,
+      maxItems: 20,
+      errorMessage: 'Select must be an array of 1-20 field names'
+    })
+  ], { errorMessage: 'Select parameter must be a valid JSON string or array' })),
   
   // Filters
   status: Type.Optional(Type.Union([

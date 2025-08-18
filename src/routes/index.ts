@@ -6,6 +6,7 @@ import registerEntityChangelogRoutes from './entity-changelogs';
 import registerEventRoutes from './events';
 import registerBucketRoutes from './buckets';
 import registerWeekRoutes from './weeks';
+import registerSeasonRoutes from './seasons';
 
 export function registerRoutes(): Router {
   const router = Router();
@@ -22,6 +23,7 @@ export function registerRoutes(): Router {
   router.use('/', registerEventRoutes());
   router.use('/', registerBucketRoutes());
   router.use('/', registerWeekRoutes());
+  router.use('/', registerSeasonRoutes());
 
   return router;
 } 

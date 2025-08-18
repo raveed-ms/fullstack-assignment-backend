@@ -116,6 +116,12 @@ export function flattenPlayer(player: any): any {
     ...flattenWallet(wallet),
     
     // Flattened metadata
-    ...flattenMetadata(metadata)
+    ...flattenMetadata(metadata),
+    
+    // MOU from storage table
+    mou: player.mou ? parseFloat(player.mou) : 0,
+    
+    // Cash Deposit from storage table
+    cashDeposit: player.user_cash_deposit ? parseFloat(player.user_cash_deposit) : 0
   };
 }

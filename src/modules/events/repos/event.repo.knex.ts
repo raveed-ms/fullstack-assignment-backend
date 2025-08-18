@@ -62,10 +62,8 @@ export function knexEventRepo(eventDb: Knex): EventRepo {
       }
       
       // Apply sorting
-      if (sort) {
-        Object.entries(sort).forEach(([field, order]) => {
-          queryBuilder = queryBuilder.orderBy(field, order);
-        });
+      if (sort && sort.field && sort.order) {
+        queryBuilder = queryBuilder.orderBy(sort.field, sort.order);
       } else {
         // Default sorting by created_at descending
         queryBuilder = queryBuilder.orderBy('created_at', 'desc');

@@ -64,5 +64,9 @@ export interface FlattenedPlayer {
   // Avatar
   avatarType: number;         // Avatar type
   avatarIndex: number;        // Avatar selection
+  
+  // Player Rating Data
+  mou: number;                // MOU (Measure of Use) from storage table
+  cashDeposit: number;        // Cash Deposit from storage table
 }
 

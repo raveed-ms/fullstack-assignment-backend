@@ -27,7 +27,7 @@ export class UsersController {
         // Convert string 'true'/'false' to boolean if needed
         query.blacklisted = typeof blacklisted === 'string' ? blacklisted === 'true' : blacklisted;
       }
-      if (sort) query.sort = sort;
+      if (sort) query.$sort = sort;
       
       // Convert string numbers to actual numbers for limit and skip
       const numericLimit = typeof limit === 'string' ? parseInt(limit, 10) : limit;
@@ -35,10 +35,18 @@ export class UsersController {
       
       const users = await this.repo.find({ ...query, $limit: numericLimit, $skip: numericSkip });
       const sanitized = users.map(({ password, ...u }) => u);
+      
+      // Get total count for pagination
+      const total = await this.repo.count(query);
+      
       res.status(200).json({
         success: true,
-        data: sanitized,
-        count: sanitized.length
+        data: {
+          users: sanitized,
+          total: total,
+          limit: numericLimit,
+          skip: numericSkip
+        }
       });
     } catch (error) {
       ErrorHandler.handleDatabaseError(error);
@@ -108,8 +116,8 @@ export class UsersController {
         delete updateData.currentPassword;
         updateData.password = await bcrypt.hash(updateData.password, 10);
       }
-
-      const updated = await this.repo.patch(id, updateData);
+      const completeUpdateData = { ...updateData, updated_at: new Date().toISOString() };
+      const updated = await this.repo.patch(id, completeUpdateData);
       const { password, ...without } = updated as any;
       res.status(200).json({
         success: true,

@@ -5,6 +5,12 @@ export * from './types/season';
 export { SeasonRepo } from './repos/season.repo';
 export { knexSeasonRepo } from './repos/season.repo.knex';
 
+// Services
+export { SeasonService, SeasonPublishValidation } from './services';
+
+// Controllers
+export { SeasonController } from './controllers';
+
 // Validators, schemas, and derived types
 export { 
   seasonCreateValidator,

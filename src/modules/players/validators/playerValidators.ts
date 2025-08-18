@@ -272,9 +272,23 @@ export const playerQuerySchema = Type.Object({
     maxLength: 100,
     errorMessage: 'Email search term must be 1-100 characters'
   })),
-  sort: Type.Optional(Type.String({
-    errorMessage: 'Sort must be a valid JSON string'
-  })),
+  sort: Type.Optional(Type.Union([
+    Type.String({ 
+      maxLength: 200,
+      errorMessage: 'Sort parameter must be a valid JSON string'
+    }),
+    Type.Object({
+      field: Type.String({ 
+        minLength: 1,
+        maxLength: 50,
+        errorMessage: 'Sort field must be 1-50 characters'
+      }),
+      order: Type.Union([
+        Type.Literal('asc'),
+        Type.Literal('desc')
+      ], { errorMessage: 'Sort order must be asc or desc' })
+    }, { errorMessage: 'Sort must have field and order properties' })
+  ], { errorMessage: 'Sort parameter must be a valid JSON string or object' })),
   
   // Direct database columns
   username: Type.Optional(Type.String({ 
@@ -314,16 +328,32 @@ export const playerQuerySchema = Type.Object({
   })),
   
   // Stats filters
-  statsGIR: Type.Optional(Type.Number({ 
-    minimum: 0,
-    maximum: 100,
-    errorMessage: 'Greens in Regulation must be between 0 and 100'
-  })),
-  statsWinRatio: Type.Optional(Type.Number({ 
-    minimum: 0,
-    maximum: 100,
-    errorMessage: 'Win ratio must be between 0 and 100'
-  })),
+  statsGIR: Type.Optional(Type.Union([
+    Type.Number({ 
+      minimum: 0,
+      maximum: 100,
+      errorMessage: 'Greens in Regulation must be between 0 and 100'
+    }),
+    Type.Object({
+      $gte: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+      $lte: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+      $gt: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+      $lt: Type.Optional(Type.Number({ minimum: 0, maximum: 100 }))
+    }, { additionalProperties: false })
+  ])),
+  statsWinRatio: Type.Optional(Type.Union([
+    Type.Number({ 
+      minimum: 0,
+      maximum: 100,
+      errorMessage: 'Win ratio must be between 0 and 100'
+    }),
+    Type.Object({
+      $gte: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+      $lte: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+      $gt: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+      $lt: Type.Optional(Type.Number({ minimum: 0, maximum: 100 }))
+    }, { additionalProperties: false })
+  ])),
   statsLongestDrive: Type.Optional(Type.Number({ 
     minimum: 0,
     maximum: 1000,
@@ -395,21 +425,67 @@ export const playerQuerySchema = Type.Object({
   })),
   
   // Career filters
-  careerXP: Type.Optional(Type.Number({ 
-    minimum: 0,
-    maximum: 999999999,
-    errorMessage: 'Career XP must be between 0 and 999,999,999'
-  })),
-  careerLevel: Type.Optional(Type.Number({ 
-    minimum: 1,
-    maximum: 1000,
-    errorMessage: 'Career level must be between 1 and 1000'
-  })),
+  careerXP: Type.Optional(Type.Union([
+    Type.Number({ 
+      minimum: 0,
+      maximum: 999999999,
+      errorMessage: 'Career XP must be between 0 and 999,999,999'
+    }),
+    Type.Object({
+      $gte: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 })),
+      $lte: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 })),
+      $gt: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 })),
+      $lt: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 }))
+    }, { additionalProperties: false })
+  ])),
+  careerLevel: Type.Optional(Type.Union([
+    Type.Number({ 
+      minimum: 1,
+      maximum: 1000,
+      errorMessage: 'Career level must be between 1 and 1000'
+    }),
+    Type.Object({
+      $gte: Type.Optional(Type.Number({ minimum: 1, maximum: 1000 })),
+      $lte: Type.Optional(Type.Number({ minimum: 1, maximum: 1000 })),
+      $gt: Type.Optional(Type.Number({ minimum: 1, maximum: 1000 })),
+      $lt: Type.Optional(Type.Number({ minimum: 1, maximum: 1000 }))
+    }, { additionalProperties: false })
+  ])),
   careerLeague: Type.Optional(Type.Number({ 
     minimum: 1,
     maximum: 100,
     errorMessage: 'Career league must be between 1 and 100'
   })),
+  
+  // Player Rating Data filters
+  mou: Type.Optional(Type.Union([
+    Type.Number({ 
+      minimum: -999999999,
+      maximum: 999999999,
+      errorMessage: 'MOU must be between -999,999,999 and 999,999,999'
+    }),
+    Type.Object({
+      $gte: Type.Optional(Type.Number({ minimum: -999999999, maximum: 999999999 })),
+      $lte: Type.Optional(Type.Number({ minimum: -999999999, maximum: 999999999 })),
+      $gt: Type.Optional(Type.Number({ minimum: -999999999, maximum: 999999999 })),
+      $lt: Type.Optional(Type.Number({ minimum: -999999999, maximum: 999999999 }))
+    }, { additionalProperties: false })
+  ])),
+  
+  // Cash Deposit filters
+  cashDeposit: Type.Optional(Type.Union([
+    Type.Number({ 
+      minimum: 0,
+      maximum: 999999999,
+      errorMessage: 'Cash Deposit must be between 0 and 999,999,999'
+    }),
+    Type.Object({
+      $gte: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 })),
+      $lte: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 })),
+      $gt: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 })),
+      $lt: Type.Optional(Type.Number({ minimum: 0, maximum: 999999999 }))
+    }, { additionalProperties: false })
+  ])),
   
   // Avatar filters
   avatarType: Type.Optional(Type.Number({ 
