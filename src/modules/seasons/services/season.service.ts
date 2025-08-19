@@ -170,6 +170,41 @@ export class SeasonService {
       errors.push(error.message);
     }
 
+    // 4. Validate each week has at least one bucket (and aggregate bucket-level errors)
+    try {
+      const weeks = await this.weekRepo.findWeeksBySeason(seasonId);
+      for (const week of weeks) {
+        try {
+          const bucketValidation = await this.bucketService.validateOnPublish(seasonId, week.id);
+          // Hard requirement: at least one bucket per week
+          if (!bucketValidation || bucketValidation.bucketCount === 0) {
+            errors.push(`Week ${week.weekNumber} has no buckets configured`);
+          }
+          // Bubble up bucket-level errors and warnings to provide full context
+          if (bucketValidation) {
+            if (Array.isArray(bucketValidation.errors)) {
+              for (const e of bucketValidation.errors) {
+                if (typeof e === 'string' && !errors.includes(e)) {
+                  errors.push(e);
+                }
+              }
+            }
+            if (Array.isArray(bucketValidation.warnings)) {
+              for (const w of bucketValidation.warnings) {
+                if (typeof w === 'string' && !warnings.includes(w)) {
+                  warnings.push(w);
+                }
+              }
+            }
+          }
+        } catch (err: any) {
+          errors.push(`Validation failed for week ${week.weekNumber}: ${err?.message || 'Unknown error'}`);
+        }
+      }
+    } catch (err: any) {
+      errors.push(err?.message || 'Failed to validate week buckets');
+    }
+
     return {
       isValid: errors.length === 0,
       errors,
