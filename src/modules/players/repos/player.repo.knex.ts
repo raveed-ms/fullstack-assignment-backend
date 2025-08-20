@@ -328,16 +328,16 @@ export function knexPlayerRepo(
             const jsonPath = getWalletJsonPath(walletField);
             if (jsonPath) {
               const jsonbPath = buildJsonbPath('wallet', jsonPath);
-              queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
+              queryBuilder = queryBuilder.orderByRaw(`COALESCE((${jsonbPath})::numeric, 0) ${orderStr.toUpperCase()}`);
             }
-          } else {
-            // Metadata field sorting
-            const jsonPath = getMetadataJsonPath(field);
-            if (jsonPath) {
-              const jsonbPath = buildJsonbPath('metadata', jsonPath);
-              queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
+                      } else {
+              // Metadata field sorting
+              const jsonPath = getMetadataJsonPath(field);
+              if (jsonPath) {
+                const jsonbPath = buildJsonbPath('metadata', jsonPath);
+                queryBuilder = queryBuilder.orderByRaw(`COALESCE((${jsonbPath})::numeric, 0) ${orderStr.toUpperCase()}`);
+              }
             }
-          }
         } else {
           // Handle old format: { "username": "asc" }
           Object.entries(sortObj).forEach(([field, order]) => {
@@ -357,14 +357,14 @@ export function knexPlayerRepo(
               const jsonPath = getWalletJsonPath(walletField);
               if (jsonPath) {
                 const jsonbPath = buildJsonbPath('wallet', jsonPath);
-                queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
+                queryBuilder = queryBuilder.orderByRaw(`COALESCE((${jsonbPath})::numeric, 0) ${orderStr.toUpperCase()}`);
               }
             } else {
               // Metadata field sorting
               const jsonPath = getMetadataJsonPath(field);
               if (jsonPath) {
                 const jsonbPath = buildJsonbPath('metadata', jsonPath);
-                queryBuilder = queryBuilder.orderByRaw(`(${jsonbPath})::numeric ${orderStr.toUpperCase()}`);
+                queryBuilder = queryBuilder.orderByRaw(`COALESCE((${jsonbPath})::numeric, 0) ${orderStr.toUpperCase()}`);
               }
             }
           });
@@ -386,9 +386,11 @@ export function knexPlayerRepo(
       if ($select || select) {
         queryBuilder = queryBuilder.select($select || select);
       } else {
-        // Select all fields from users table plus MOU and Cash Deposit from storage table
+        // Select all fields from users table plus metadata, wallet, MOU and Cash Deposit from storage table
         queryBuilder = queryBuilder.select([
           'users.*',
+          'users.metadata',
+          'users.wallet',
           playerDb.raw('COALESCE(storage_mou.value->>\'Mou\', \'0\') as mou'),
           playerDb.raw('COALESCE(storage_cash.value->\'UsersCurrencyStatsData\'->>\'CashDeposit\', \'0\') as user_cash_deposit')
         ]);
@@ -401,7 +403,10 @@ export function knexPlayerRepo(
     },
 
     async get(id: string) {
-      const row = await playerDb(table).where({ id }).first();
+      const row = await playerDb(table)
+        .select(['*', 'metadata', 'wallet'])
+        .where({ id })
+        .first();
       if (!row) {
         ErrorHandler.handleNotFound(`Player with id ${id} not found`);
       }
